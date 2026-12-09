@@ -1,260 +1,302 @@
-import 'package:flutter/services.dart';
-import 'package:flutter_exif_plugin/tags.dart';
-import 'package:native_exif/native_exif.dart';
-import 'dart:developer';
 import 'dart:io';
-import 'package:flutter/material.dart';
 
+import 'package:native_exif/native_exif.dart';
+
+import 'exif_fields.dart';
+import 'exif_value_codec.dart';
+
+/// The validated set of tags that should be written to an image.
+class ExifWritePlan {
+  const ExifWritePlan({required this.values, required this.errors});
+
+  /// Tag name to encoded value, ready to be handed to `native_exif`.
+  final Map<String, String> values;
+
+  /// One message per field that could not be encoded.
+  final List<String> errors;
+
+  bool get isValid => errors.isEmpty;
+}
+
+/// The outcome of an attempt to write EXIF data.
+class ExifSaveResult {
+  const ExifSaveResult.success(
+    this.outputPath, {
+    this.unverified = const <String>[],
+  })  : error = null,
+        validationErrors = const <String>[];
+
+  const ExifSaveResult.failure(
+    this.error, {
+    this.validationErrors = const <String>[],
+  })  : outputPath = null,
+        unverified = const <String>[];
+
+  /// The path of the written copy, `null` when the save failed.
+  final String? outputPath;
+
+  /// A summary of what went wrong, `null` when the save succeeded.
+  final String? error;
+
+  /// One message per field that was rejected before anything was written.
+  final List<String> validationErrors;
+
+  /// Labels of the tags that could not be read back after writing.
+  final List<String> unverified;
+
+  bool get ok => error == null;
+}
+
+/// Reads and writes the EXIF data of images.
 class ExifDataManagement {
-  //Methods for EXIF data manipulation
-  Future<Map<String, dynamic>?> getExifData(File imageFile) async {
+  /// The directory the modified copies are written to by default.
+  static const String defaultOutputDirectory =
+      '/storage/emulated/0/Android/media/io.github.hetti219/EXIF Toolkit';
+
+  ExifDataManagement({this.outputDirectory = defaultOutputDirectory});
+
+  /// The directory the modified copies are written to.
+  final String outputDirectory;
+
+  /// Reads the EXIF data of [imageFile].
+  ///
+  /// Only tags that are actually present are returned, so the user is not
+  /// shown empty fields. The bulk `getAttributes()` call is used first and the
+  /// remaining tags are fetched one by one, which keeps the number of platform
+  /// channel round trips well below one per tag.
+  Future<Map<String, dynamic>> getExifData(File imageFile) async {
     final exif = await Exif.fromPath(imageFile.path);
+    try {
+      final attributes = await exif.getAttributes() ?? <String, Object>{};
+      final data = <String, dynamic>{};
 
-    final exifMap = <String, dynamic>{};
+      for (final ExifFieldDescriptor field in ExifFields.all) {
+        if (!field.bulk) {
+          continue;
+        }
+        final Object? value = attributes[field.tag];
+        if (value != null) {
+          data[field.label] = value;
+        }
+      }
 
-    //Basic image information
-    exifMap['Date Time Original'] =
-        await exif.getAttribute(TAG_DATETIME_ORIGINAL);
-    exifMap['Make'] = await exif.getAttribute(TAG_MAKE);
-    exifMap['Model'] = await exif.getAttribute(TAG_MODEL);
-    exifMap['Software'] = await exif.getAttribute(TAG_SOFTWARE);
-    exifMap['Orientation'] = await exif.getAttribute(TAG_ORIENTATION);
+      for (final ExifFieldDescriptor field in ExifFields.all) {
+        if (field.bulk) {
+          continue;
+        }
+        final Object? value = await exif.getAttribute(field.tag);
+        if (value != null) {
+          data[field.label] = value;
+        }
+      }
 
-    //Camera Settings
-    exifMap['Exposure Time'] = await exif.getAttribute(TAG_EXPOSURE_TIME);
-    exifMap['F Number'] = await exif.getAttribute(TAG_F_NUMBER);
-    exifMap['ISO Speed Ratings'] = await exif.getAttribute(TAG_ISO_SPEED);
-    exifMap['Focal Length'] = await exif.getAttribute(TAG_FOCAL_LENGTH);
-    exifMap['Aperture Value'] = await exif.getAttribute(TAG_APERTURE_VALUE);
-    exifMap['Shutter Speed Value'] =
-        await exif.getAttribute(TAG_SHUTTER_SPEED_VALUE);
-    exifMap['Metering Mode'] = await exif.getAttribute(TAG_METERING_MODE);
-    exifMap['Flash'] = await exif.getAttribute(TAG_FLASH);
-    exifMap['White Balance'] = await exif.getAttribute(TAG_WHITE_BALANCE);
-    exifMap['Exposure Bias Value'] =
-        await exif.getAttribute(TAG_EXPOSURE_BIAS_VALUE);
-
-    //Lens information
-    exifMap['Lens Model'] = await exif.getAttribute(TAG_LENS_MODEL);
-    exifMap['Lens Serial Number'] =
-        await exif.getAttribute(TAG_LENS_SERIAL_NUMBER);
-    exifMap['Focal Length in 35mm Film'] =
-        await exif.getAttribute(TAG_FOCAL_LENGTH_IN_35MM_FILM);
-
-    //Image dimensions
-    exifMap['Pixel X Dimension'] =
-        await exif.getAttribute(TAG_PIXEL_X_DIMENSION);
-    exifMap['Pixel Y Dimension'] =
-        await exif.getAttribute(TAG_PIXEL_Y_DIMENSION);
-
-    //Location data
-    exifMap['Latitude'] = await exif.getAttribute(TAG_GPS_LATITUDE);
-    exifMap['Longitude'] = await exif.getAttribute(TAG_GPS_LONGITUDE);
-    exifMap['Altitude'] = await exif.getAttribute(TAG_GPS_ALTITUDE);
-    exifMap['GPS Processing Method'] =
-        await exif.getAttribute(TAG_GPS_PROCESSING_METHOD);
-    exifMap['GPS Datestamp'] = await exif.getAttribute(TAG_GPS_DATESTAMP);
-    exifMap['GPS Map Datum'] = await exif.getAttribute(TAG_GPS_MAP_DATUM);
-
-    //Image color and meta data
-    exifMap['Color Space'] = await exif.getAttribute(TAG_COLOR_SPACE);
-    exifMap['User Comment'] = await exif.getAttribute(TAG_USER_COMMENT);
-    exifMap['Copyright'] = await exif.getAttribute(TAG_COPYRIGHT);
-    exifMap['Artist'] = await exif.getAttribute(TAG_ARTIST);
-
-    return exifMap;
+      await _restoreHemisphere(exif, attributes, data);
+      return data;
+    } finally {
+      await exif.close();
+    }
   }
 
-  Future<void> saveModifiedExif(BuildContext context, File? galleryFile,
-      Map<String, dynamic>? exifData) async {
+  /// Restores the hemisphere of the GPS coordinates.
+  ///
+  /// `native_exif` returns the absolute value of the coordinates and keeps the
+  /// hemisphere in separate reference tags. Without this the coordinates of a
+  /// photo taken in the southern or western hemisphere would be displayed - and
+  /// later saved - at the wrong place on the globe.
+  Future<void> _restoreHemisphere(
+    Exif exif,
+    Map<String, Object> attributes,
+    Map<String, dynamic> data,
+  ) async {
+    final Object? latitude = data[ExifFields.latitude.label];
+    if (latitude is num) {
+      final String? reference =
+          await _reference(exif, attributes, ExifFields.latitudeRefTag);
+      data[ExifFields.latitude.label] =
+          _applyReference(latitude.toDouble(), reference);
+    }
+
+    final Object? longitude = data[ExifFields.longitude.label];
+    if (longitude is num) {
+      final String? reference =
+          await _reference(exif, attributes, ExifFields.longitudeRefTag);
+      data[ExifFields.longitude.label] =
+          _applyReference(longitude.toDouble(), reference);
+    }
+  }
+
+  Future<String?> _reference(
+    Exif exif,
+    Map<String, Object> attributes,
+    String tag,
+  ) async {
+    final Object? bulk = attributes[tag];
+    if (bulk is String) {
+      return bulk;
+    }
+    final Object? single = await exif.getAttribute(tag);
+    return single is String ? single : null;
+  }
+
+  static double _applyReference(double value, String? reference) {
+    if (reference == 'S' || reference == 'W') {
+      return -value;
+    }
+    return value;
+  }
+
+  /// Validates and encodes every value of [exifData].
+  ///
+  /// This is a pure function so that the rules can be tested without touching
+  /// the file system. Nothing is written when the plan contains an error: a
+  /// value AndroidX cannot parse aborts the write with an exception and would
+  /// leave the file with a partially applied set of tags.
+  static ExifWritePlan buildWritePlan(Map<String, dynamic>? exifData) {
+    final values = <String, String>{};
+    final errors = <String>[];
     if (exifData == null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('No image or EXIF data to save',
-              style: Theme.of(context).textTheme.bodyMedium)));
-      return;
+      return ExifWritePlan(values: values, errors: errors);
+    }
+
+    for (final MapEntry<String, dynamic> entry in exifData.entries) {
+      final ExifFieldDescriptor? field = ExifFields.byLabel[entry.key];
+      if (field == null || field.readOnly) {
+        continue;
+      }
+      final ExifValueEncoding encoding =
+          ExifValueCodec.encode(field, entry.value);
+      if (encoding.isValid) {
+        values[field.tag] = encoding.value!;
+      } else if (!encoding.skipped) {
+        errors.add('${field.label}: ${encoding.error!}');
+      }
+    }
+
+    // The native plugin writes both coordinates at once and fails when only
+    // one of them is given for an image without GPS data.
+    final bool hasLatitude = values.containsKey(ExifFields.latitude.tag);
+    final bool hasLongitude = values.containsKey(ExifFields.longitude.tag);
+    if (hasLatitude != hasLongitude) {
+      errors.add(
+        'Latitude and Longitude have to be set together.',
+      );
+    }
+
+    return ExifWritePlan(values: values, errors: errors);
+  }
+
+  /// Writes the modified EXIF data of [sourceFile] to a copy in the output
+  /// directory.
+  ///
+  /// The original image is never modified. The written copy is read back
+  /// afterwards so that a value AndroidX silently discarded is reported
+  /// instead of being presented as a success.
+  Future<ExifSaveResult> saveModifiedExif(
+    File? sourceFile,
+    Map<String, dynamic>? exifData,
+  ) async {
+    final ExifWritePlan plan = buildWritePlan(exifData);
+    if (!plan.isValid) {
+      return ExifSaveResult.failure(
+        'Some values could not be saved.',
+        validationErrors: plan.errors,
+      );
+    }
+    if (sourceFile == null) {
+      return const ExifSaveResult.failure('No image selected.');
+    }
+
+    File output;
+    try {
+      output = await _copyToOutputDirectory(sourceFile);
+    } catch (error) {
+      return ExifSaveResult.failure('Could not create the output file: $error');
     }
 
     try {
-      // Move the image to external storage
-      final externalFile = await _moveImageToExternalStorage(galleryFile!);
-
-      // Use the new file path for EXIF writing
-      final exif = await Exif.fromPath(externalFile.path);
-
-      // Set new EXIF attributes
-      //Basic image
-      if (exifData['Date Time Original'] is String) {
-        await exif.writeAttribute(
-            TAG_DATETIME_ORIGINAL, exifData['Date Time Original']);
-        log('Saved Date time');
+      final Exif exif = await Exif.fromPath(output.path);
+      try {
+        if (plan.values.isNotEmpty) {
+          await exif.writeAttributes(plan.values);
+        }
+      } finally {
+        await exif.close();
       }
-      if (exifData['Make'] is String) {
-        await exif.writeAttribute(TAG_MAKE, exifData['Make']);
-        log('Saved make');
-      }
-      if (exifData['Model'] is String) {
-        await exif.writeAttribute(TAG_MODEL, exifData['Model']);
-        log('Saved model');
-      }
-      if (exifData['Software'] is String) {
-        await exif.writeAttribute(TAG_SOFTWARE, exifData['Software']);
-        log('Saved Software');
-      }
-      if (exifData['Orientation'] is String) {
-        await exif.writeAttribute(TAG_ORIENTATION, exifData['Orientation']);
-        log('Saved Orientation');
-      }
-
-      //Camera settings
-      if (exifData['Exposure Time'] is String) {
-        await exif.writeAttribute(TAG_EXPOSURE_TIME, exifData['Exposure Time']);
-        log('Saved exposure time');
-      }
-      if (exifData['F Number'] is String) {
-        await exif.writeAttribute(TAG_F_NUMBER, exifData['F Number']);
-        log('Saved f number');
-      }
-      if (exifData['ISO Speed Ratings'] is String) {
-        await exif.writeAttribute(TAG_ISO_SPEED, exifData['ISO Speed Ratings']);
-        log('Saved iso speed');
-      }
-      if (exifData['Focal Length'] is String) {
-        await exif.writeAttribute(TAG_FOCAL_LENGTH, exifData['Focal Length']);
-        log('Saved focal len');
-      }
-      if (exifData['Aperture Value'] is String) {
-        await exif.writeAttribute(
-            TAG_APERTURE_VALUE, exifData['Aperture Value']);
-        log('SavAperture Value');
-      }
-      if (exifData['Shutter Speed Value'] is String) {
-        await exif.writeAttribute(
-            TAG_SHUTTER_SPEED_VALUE, exifData['Shutter Speed Value']);
-        log('Saved Shutter Speed Value');
-      }
-      if (exifData['Metering Mode'] is String) {
-        await exif.writeAttribute(TAG_METERING_MODE, exifData['Metering Mode']);
-        log('Saved metering');
-      }
-      if (exifData['Flash'] is String) {
-        await exif.writeAttribute(TAG_FLASH, exifData['Flash']);
-        log('Saved flash');
-      }
-      if (exifData['White Balance'] is String) {
-        await exif.writeAttribute(TAG_WHITE_BALANCE, exifData['White Balance']);
-        log('Saved white bal');
-      }
-      if (exifData['Exposure Bias Value'] is String) {
-        await exif.writeAttribute(
-            TAG_EXPOSURE_BIAS_VALUE, exifData['Exposure Bias Value']);
-        log('Saved Exposure bias value');
-      }
-
-      //Lens information
-      if (exifData['Lens Model'] is String) {
-        await exif.writeAttribute(TAG_LENS_MODEL, exifData['Lens Model']);
-        log('Saved lens model');
-      }
-      if (exifData['Lens Serial Number'] is int) {
-        await exif.writeAttribute(
-            TAG_LENS_SERIAL_NUMBER, exifData['Lens Serial Number']);
-        log('Saved serial no');
-      }
-      if (exifData['Focal Length in 35mm Film'] is String) {
-        await exif.writeAttribute(TAG_FOCAL_LENGTH_IN_35MM_FILM,
-            exifData['Focal Length in 35mm Film']);
-        log('Saved focal len 35');
-      }
-
-      //Image dimensions
-      if (exifData['Pixel X Dimension'] is String) {
-        await exif.writeAttribute(
-            TAG_PIXEL_X_DIMENSION, exifData['Pixel X Dimension']);
-        log('Saved pixel x');
-      }
-      if (exifData['Pixel Y Dimension'] is String) {
-        await exif.writeAttribute(
-            TAG_PIXEL_Y_DIMENSION, exifData['Pixel Y Dimension']);
-        log('Saved pixel y');
-      }
-
-      //Location data
-      if (exifData['Latitude'] is double) {
-        await exif.writeAttribute(TAG_GPS_LATITUDE, exifData['Latitude']);
-        log('Saved lat');
-      }
-      if (exifData['Longitude'] is double) {
-        await exif.writeAttribute(TAG_GPS_LONGITUDE, exifData['Longitude']);
-        log('Saved lon');
-      }
-      if (exifData['Altitude'] is double) {
-        await exif.writeAttribute(TAG_GPS_ALTITUDE, exifData['Altitude']);
-        log('Saved alt');
-      }
-      if (exifData['GPS Processing Method'] is String) {
-        await exif.writeAttribute(
-            TAG_GPS_PROCESSING_METHOD, exifData['GPS Processing Method']);
-        log('Saved GPS Processing Method');
-      }
-      if (exifData['GPS Datestamp'] is String) {
-        await exif.writeAttribute(TAG_GPS_DATESTAMP, exifData['GPS Datestamp']);
-        log('Saved GPS Datestamp');
-      }
-      if (exifData['GPS Map Datum'] is String) {
-        await exif.writeAttribute(TAG_GPS_MAP_DATUM, exifData['GPS Map Datum']);
-        log('Saved GPS Map Datum');
-      }
-
-      //Image color and meta data
-      if (exifData['Color Space'] is String) {
-        await exif.writeAttribute(TAG_COLOR_SPACE, exifData['Color Space']);
-        log('Saved Color Space');
-      }
-      if (exifData['User Comment'] is String) {
-        await exif.writeAttribute(TAG_USER_COMMENT, exifData['User Comment']);
-        log('Saved User Comment');
-      }
-      if (exifData['Copyright'] is String) {
-        await exif.writeAttribute(TAG_COPYRIGHT, exifData['Copyright']);
-        log('Saved Copyright');
-      }
-      if (exifData['Artist'] is String) {
-        await exif.writeAttribute(TAG_ARTIST, exifData['Artist']);
-        log('Saved Artist');
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('EXIF data saved successfully',
-              style: Theme.of(context).textTheme.bodyMedium)));
-    } catch (e, s) {
-      String errorMessage = 'Failed to save EXIF data: $e';
-      if (e is PlatformException) {
-        errorMessage += '\nPlatform-specific error: ${e.message}';
-      }
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(errorMessage,
-              style: Theme.of(context).textTheme.bodyMedium)));
-
-      log('Stack Trace: $s');
+    } catch (error) {
+      return ExifSaveResult.failure('Failed to save EXIF data: $error');
     }
+
+    final List<String> unverified = await _verify(output, plan.values);
+    return ExifSaveResult.success(output.path, unverified: unverified);
   }
 
-  Future<File> _moveImageToExternalStorage(File file) async {
-    final mediaDirectory = Directory(
-        '/storage/emulated/0/Android/media/io.github.hetti219/EXIF Toolkit');
+  Future<List<String>> _verify(
+    File output,
+    Map<String, String> written,
+  ) async {
+    if (written.isEmpty) {
+      return const <String>[];
+    }
+    final List<String> unverified = <String>[];
+    final Exif exif = await Exif.fromPath(output.path);
+    try {
+      final Map<String, Object> attributes =
+          await exif.getAttributes() ?? <String, Object>{};
+      for (final MapEntry<String, String> entry in written.entries) {
+        final ExifFieldDescriptor? field = ExifFields.byTag[entry.key];
+        if (field == null) {
+          continue;
+        }
+        final Object? readBack = attributes[field.tag] ??
+            await exif.getAttribute(field.tag);
+        if (!ExifValueCodec.matches(field, entry.value, readBack)) {
+          unverified.add(field.label);
+        }
+      }
+    } finally {
+      await exif.close();
+    }
+    return unverified;
+  }
 
-    await mediaDirectory.create(recursive: true);
+  Future<File> _copyToOutputDirectory(File source) async {
+    final Directory directory = Directory(outputDirectory);
+    await directory.create(recursive: true);
+    final File target =
+        await _uniqueTarget(directory, buildOutputFileName(source.path));
+    return source.copy(target.path);
+  }
 
-    final originalFileNameWithoutExtension =
-        file.path.split('/').last.split('.').first;
+  /// Builds the name of the exported copy.
+  ///
+  /// The extension is taken from the last dot of the file name, not from the
+  /// first one, so `my.photo.2024.jpg` does not become `my_modified.jpg`.
+  static String buildOutputFileName(String path) {
+    final String name = path.split('/').last;
+    final int dot = name.lastIndexOf('.');
+    final String base = dot > 0 ? name.substring(0, dot) : name;
+    final String extension = dot > 0 ? name.substring(dot + 1) : '';
+    final String safeBase = base.isEmpty ? 'image' : base;
+    if (extension.isEmpty) {
+      return '${safeBase}_modified';
+    }
+    return '${safeBase}_modified.$extension';
+  }
 
-    final newFileName =
-        '${originalFileNameWithoutExtension}_modified.${file.path.split('.').last}';
+  /// Finds a free file name so that an earlier export is never overwritten.
+  static Future<File> _uniqueTarget(Directory directory, String fileName) async {
+    final int dot = fileName.lastIndexOf('.');
+    final String base = dot > 0 ? fileName.substring(0, dot) : fileName;
+    final String extension = dot > 0 ? fileName.substring(dot) : '';
 
-    final newPath = '${mediaDirectory.path}/$newFileName';
-
-    final newFile = await file.copy(newPath);
-
-    return newFile;
+    File candidate = File('${directory.path}/$fileName');
+    int counter = 1;
+    while (await candidate.exists()) {
+      candidate = File(
+        '${directory.path}/${base}_$counter$extension',
+      );
+      counter++;
+    }
+    return candidate;
   }
 }
