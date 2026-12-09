@@ -5,8 +5,13 @@ class EmailValidator {
       return 'eMail required';
     }
 
-    //Checking if the email is in proper format
-    if (!RegExp(r'^[\w-.]+@([\w-.]+\.)+[\w-]{2,4}$').hasMatch(value)) {
+    //Checking if the email is in proper format.
+    //The top level domain is not limited to a fixed number of characters so
+    //that addresses such as user@example.museum are accepted as well.
+    if (!RegExp(
+      r'^[\w.+-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?'
+      r'(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$',
+    ).hasMatch(value)) {
       return 'Invalid email address';
     }
 

@@ -41,7 +41,6 @@ dependencies:
   flutter_dotenv: ^5.2.1
   flutter_bloc: ^9.1.0
   image_picker: ^1.1.2
-  flutter_exif_plugin: ^1.1.0
   native_exif: ^0.6.0
   permission_handler: ^11.4.0
   local_auth: ^2.3.0
