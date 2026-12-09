@@ -29,6 +29,15 @@ if (flutterVersionName == null) {
     flutterVersionName = "1.0"
 }
 
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file("key.properties")
+def hasReleaseSigning = keystorePropertiesFile.exists()
+if (hasReleaseSigning) {
+    keystorePropertiesFile.withReader("UTF-8") { reader ->
+        keystoreProperties.load(reader)
+    }
+}
+
 android {
     namespace = "io.github.hetti219.exif_toolkit"
     compileSdk = flutter.compileSdkVersion
@@ -49,12 +58,41 @@ android {
         versionName = flutterVersionName
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile file(keystoreProperties["storeFile"])
+                storePassword keystoreProperties["storePassword"]
+                keyAlias keystoreProperties["keyAlias"]
+                keyPassword keystoreProperties["keyPassword"]
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.debug
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
+            // Without a signing configuration the release build would be signed
+            // with the debug key, which everybody knows. The build is stopped
+            // below instead of shipping an APK that can be replaced by anyone.
         }
+    }
+}
+
+// Stop a release build that has no signing configuration. Debug builds are not
+// affected, the check only runs when a build is actually executed.
+gradle.taskGraph.whenReady { graph ->
+    def isReleaseBuild = graph.allTasks.any { task ->
+        task.project == project && task.name.toLowerCase().contains("release")
+    }
+    if (isReleaseBuild && !hasReleaseSigning) {
+        throw new GradleException(
+            "Release signing is not configured.\n" +
+            "Copy android/key.properties.example to android/key.properties and " +
+            "point it at your keystore. See README.md for the full steps."
+        )
     }
 }
 

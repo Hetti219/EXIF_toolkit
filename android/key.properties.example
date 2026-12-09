@@ -1,0 +1,12 @@
+# Copy this file to key.properties and fill in your own values.
+# The file itself and the keystore must never be committed, see .gitignore.
+
+# The path of the keystore, relative to the android directory.
+storeFile=upload-keystore.jks
+
+# The alias of the key inside the keystore.
+keyAlias=upload
+
+# The passwords of the keystore and of the key.
+storePassword=change-me
+keyPassword=change-me
