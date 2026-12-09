@@ -2,17 +2,19 @@ import 'package:exif_toolkit/authentication/auth_service.dart';
 import 'package:exif_toolkit/authentication/input_validator.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'dart:developer';
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
+  const LoginPage({super.key, this.authService});
+
+  /// The service used to sign a user in. Only overridden in tests.
+  final AuthService? authService;
 
   @override
   State<LoginPage> createState() => _LoginPageState();
 }
 
 class _LoginPageState extends State<LoginPage> {
-  final _auth = AuthService();
+  late final AuthService _auth = widget.authService ?? AuthService();
 
   //Controllers
   final _email = TextEditingController();
@@ -21,6 +23,9 @@ class _LoginPageState extends State<LoginPage> {
   //Error message variables
   String? _emailError;
   String? _passwordError;
+
+  //Whether a sign in attempt is running
+  bool _isSubmitting = false;
 
   @override
   void initState() {
@@ -46,19 +51,33 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   //Password validation
+  //
+  //Only the presence of a password is checked here. The strength rules are
+  //applied when an account is created, not when an existing account is used,
+  //so a valid password is never rejected on this screen.
   void _validatePassword() {
     setState(() {
-      _passwordError = PasswordValidator.validate(_password.text);
+      _passwordError =
+          _password.text.isEmpty ? 'Password required' : null;
     });
   }
 
-  void _showResetDeviceDialog(BuildContext context) {
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _showResetDeviceDialog(BuildContext context) async {
     final TextEditingController emailController = TextEditingController();
     final ThemeData theme = Theme.of(context);
-
-    showDialog(
+    //The messenger is taken from the page so that it can be used after the
+    //dialog has been closed.
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    try {
+      await showDialog<void>(
         context: context,
-        builder: (BuildContext context) {
+        builder: (BuildContext dialogContext) {
           return AlertDialog(
             title: Text(
               'Reset Account Device',
@@ -73,7 +92,7 @@ class _LoginPageState extends State<LoginPage> {
             actions: <Widget>[
               TextButton(
                   onPressed: () {
-                    Navigator.of(context).pop();
+                    Navigator.of(dialogContext).pop();
                   },
                   child: Text(
                     'Cancel',
@@ -81,32 +100,43 @@ class _LoginPageState extends State<LoginPage> {
                   )),
               TextButton(
                   onPressed: () async {
-                    String email = emailController.text.trim();
-
+                    final String email = emailController.text.trim();
+                    final String? validationError =
+                        EmailValidator.validate(email);
+                    if (validationError != null) {
+                      messenger.showSnackBar(SnackBar(
+                        content: Text(
+                          validationError,
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      ));
+                      return;
+                    }
                     try {
                       await FirebaseAuth.instance
                           .sendPasswordResetEmail(email: email);
-                      Navigator.of(context).pop();
-
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                          content: Text(
-                        'Account Device Reset Email sent.',
-                        style: theme.textTheme.bodyMedium,
-                      )));
-                    } on FirebaseException catch (e) {
-                      if (e.code == 'user-not-found') {
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                            content: Text(
-                          "User Email doesn't exist",
-                          style: theme.textTheme.bodyMedium,
-                        )));
-                      } else {
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                            content: Text(
-                          'Error sending Account Device Reset email: ${e.message}',
-                          style: theme.textTheme.bodyMedium,
-                        )));
+                      if (!dialogContext.mounted) {
+                        return;
                       }
+                      Navigator.of(dialogContext).pop();
+                      //The same message is shown for every address so that the
+                      //app does not reveal which ones have an account.
+                      messenger.showSnackBar(SnackBar(
+                        content: Text(
+                          'If that address has an account, a reset link is on '
+                          'its way.',
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      ));
+                    } on FirebaseException catch (error) {
+                      messenger.showSnackBar(SnackBar(
+                        content: Text(
+                          'Could not send the reset email. Please try again '
+                          'later.',
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      ));
+                      debugPrint('Password reset failed: ${error.code}');
                     }
                   },
                   child: Text(
@@ -115,7 +145,11 @@ class _LoginPageState extends State<LoginPage> {
                   ))
             ],
           );
-        });
+        },
+      );
+    } finally {
+      emailController.dispose();
+    }
   }
 
   @override
@@ -206,12 +240,12 @@ class _LoginPageState extends State<LoginPage> {
                   height: 20,
                 ),
                 ElevatedButton(
-                  onPressed: _login,
+                  onPressed: _isSubmitting ? null : _login,
                   style: ElevatedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 50, vertical: 20)),
                   child: Text(
-                    'Login',
+                    _isSubmitting ? 'Signing in...' : 'Login',
                     style: theme.textTheme.labelLarge,
                   ),
                 ),
@@ -234,22 +268,30 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> _login() async {
+    setState(() {
+      _isSubmitting = true;
+    });
     try {
-      final user = await _auth.loginUserWithEmailAndPassword(
-          _email.text, _password.text);
-
-      if (user != null) {
-        if (await _auth.authenticateWithBiometrics()) {
-          log("User Logged Successfully!");
-          Navigator.pushReplacementNamed(context, '/home_page');
-        }
-      }
-    } on FirebaseAuthException catch (e) {
-      log("Login failed: $e");
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Login failed. Please check your credentials.')),
+      await _auth.loginUserWithEmailAndPassword(
+        _email.text.trim(),
+        _password.text,
       );
+      await _auth.authenticateWithBiometrics();
+      if (!mounted) {
+        return;
+      }
+      Navigator.pushReplacementNamed(context, '/home_page');
+    } on AuthFailure catch (failure) {
+      if (!mounted) {
+        return;
+      }
+      _showMessage(failure.message);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
     }
   }
 }

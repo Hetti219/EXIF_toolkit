@@ -1,17 +1,19 @@
-import 'dart:developer';
 import 'package:exif_toolkit/authentication/auth_service.dart';
 import 'package:exif_toolkit/authentication/input_validator.dart';
 import 'package:flutter/material.dart';
 
 class SignupPage extends StatefulWidget {
-  const SignupPage({super.key});
+  const SignupPage({super.key, this.authService});
+
+  /// The service used to create an account. Only overridden in tests.
+  final AuthService? authService;
 
   @override
   State<SignupPage> createState() => _SignupPageState();
 }
 
 class _SignupPageState extends State<SignupPage> {
-  final _auth = AuthService();
+  late final AuthService _auth = widget.authService ?? AuthService();
 
   //Controllers
   final _email = TextEditingController();
@@ -23,6 +25,9 @@ class _SignupPageState extends State<SignupPage> {
   String? _passwordError;
   String? _passwordRetypeError;
 
+  //Whether the sign up attempt is running
+  bool _isSubmitting = false;
+
   @override
   void initState() {
     super.initState();
@@ -30,6 +35,8 @@ class _SignupPageState extends State<SignupPage> {
     _email.addListener(_validateEmail);
 
     _password.addListener(_validatePassword);
+    //The confirmation has to be checked again when the password changes.
+    _password.addListener(_validateRetype);
     _passwordRetype.addListener(_validateRetype);
   }
 
@@ -38,6 +45,7 @@ class _SignupPageState extends State<SignupPage> {
     super.dispose();
     _email.dispose();
     _password.dispose();
+    _passwordRetype.dispose();
   }
 
   //Email validation
@@ -60,6 +68,12 @@ class _SignupPageState extends State<SignupPage> {
       _passwordRetypeError = RetypePasswordValidator.validate(
           _passwordRetype.text, _password.text);
     });
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   @override
@@ -138,7 +152,7 @@ class _SignupPageState extends State<SignupPage> {
                   obscureText: true,
                   decoration: InputDecoration(
                       icon: const Icon(Icons.password_outlined),
-                      labelText: 'Enter Password',
+                      labelText: 'Confirm Password',
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(20),
                       ),
@@ -154,12 +168,12 @@ class _SignupPageState extends State<SignupPage> {
                 height: 20,
               ),
               ElevatedButton(
-                onPressed: _signup,
+                onPressed: _isSubmitting ? null : _signup,
                 style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 50, vertical: 20)),
                 child: Text(
-                  'Sign up',
+                  _isSubmitting ? 'Creating account...' : 'Sign up',
                   style: theme.textTheme.labelLarge,
                 ),
               ),
@@ -179,33 +193,31 @@ class _SignupPageState extends State<SignupPage> {
   }
 
   Future<void> _signup() async {
+    setState(() {
+      _isSubmitting = true;
+    });
     try {
-      final user = await _auth.createUserWithEmailAndPassword(
-          _email.text, _password.text);
-
-      if (user != null) {
-        if (await _auth.authenticateWithBiometrics()) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text(
-            "User Sign up successful.",
-            style: Theme.of(context).textTheme.bodyMedium,
-          )));
-          Navigator.pushReplacementNamed(context, '/login_page');
-        }
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(
-          "Sign up failed.",
-          style: Theme.of(context).textTheme.bodyMedium,
-        )));
+      await _auth.createUserWithEmailAndPassword(
+        _email.text.trim(),
+        _password.text,
+      );
+      await _auth.authenticateWithBiometrics();
+      if (!mounted) {
+        return;
       }
-    } catch (e, s) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(
-        "Sign up failed. Error: $e",
-        style: Theme.of(context).textTheme.bodyMedium,
-      )));
-      log('$s');
+      _showMessage('User Sign up successful.');
+      Navigator.pushReplacementNamed(context, '/login_page');
+    } on AuthFailure catch (failure) {
+      if (!mounted) {
+        return;
+      }
+      _showMessage(failure.message);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
     }
   }
 }
