@@ -1,12 +1,19 @@
+import 'package:exif_toolkit/app_messenger.dart';
 import 'package:exif_toolkit/authentication/auth_service.dart';
 import 'package:exif_toolkit/authentication/input_validator.dart';
 import 'package:flutter/material.dart';
 
 class SignupPage extends StatefulWidget {
-  const SignupPage({super.key, this.authService});
+  const SignupPage({super.key, this.authService, this.onSignIn});
 
   /// The service used to create an account. Only overridden in tests.
   final AuthService? authService;
+
+  /// Called when the user asks for the login page.
+  ///
+  /// The auth gate uses it to show the login page itself, so that the app
+  /// only ever has one login page. Without it the page is pushed as a route.
+  final VoidCallback? onSignIn;
 
   @override
   State<SignupPage> createState() => _SignupPageState();
@@ -71,9 +78,9 @@ class _SignupPageState extends State<SignupPage> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    //The message is shown by the messenger of the app, so that it is still
+    //visible after this page has been replaced.
+    showAppMessage(message);
   }
 
   @override
@@ -112,7 +119,8 @@ class _SignupPageState extends State<SignupPage> {
                       icon: const Icon(Icons.email_outlined),
                       labelText: 'Enter Email',
                       border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(20)),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
                       focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(20),
                           borderSide:
@@ -133,7 +141,8 @@ class _SignupPageState extends State<SignupPage> {
                       icon: const Icon(Icons.password_outlined),
                       labelText: 'Enter Password',
                       border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(20)),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
                       focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(20),
                           borderSide:
@@ -180,7 +189,11 @@ class _SignupPageState extends State<SignupPage> {
               const SizedBox(height: 90),
               GestureDetector(
                 onTap: () {
-                  Navigator.pushReplacementNamed(context, '/login_page');
+                  if (widget.onSignIn != null) {
+                    widget.onSignIn!();
+                  } else {
+                    Navigator.pushReplacementNamed(context, '/login_page');
+                  }
                 },
                 child: Text("Already have an Account? Log - In",
                     style: theme.textTheme.bodyMedium),
@@ -197,16 +210,24 @@ class _SignupPageState extends State<SignupPage> {
       _isSubmitting = true;
     });
     try {
+      //The device authentication comes first, so that no account is created
+      //for a person who cannot prove it on the device.
+      await _auth.authenticateWithBiometrics();
       await _auth.createUserWithEmailAndPassword(
         _email.text.trim(),
         _password.text,
       );
-      await _auth.authenticateWithBiometrics();
+      _showMessage('User Sign up successful.');
       if (!mounted) {
         return;
       }
-      _showMessage('User Sign up successful.');
-      Navigator.pushReplacementNamed(context, '/login_page');
+      if (widget.onSignIn == null) {
+        //The page was opened as a route instead of by the auth gate. The
+        //account was created and the user is signed in, so the gate
+        //underneath shows the home page again.
+        Navigator.of(context)
+            .popUntil((Route<dynamic> route) => route.isFirst);
+      }
     } on AuthFailure catch (failure) {
       if (!mounted) {
         return;

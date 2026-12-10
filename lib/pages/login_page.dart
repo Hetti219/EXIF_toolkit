@@ -1,13 +1,20 @@
+import 'package:exif_toolkit/app_messenger.dart';
 import 'package:exif_toolkit/authentication/auth_service.dart';
 import 'package:exif_toolkit/authentication/input_validator.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key, this.authService});
+  const LoginPage({super.key, this.authService, this.onSignUp});
 
   /// The service used to sign a user in. Only overridden in tests.
   final AuthService? authService;
+
+  /// Called when the user asks for the sign up page.
+  ///
+  /// The auth gate uses it to show the sign up page itself, so that the app
+  /// only ever has one login page. Without it the page is pushed as a route.
+  final VoidCallback? onSignUp;
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -63,9 +70,9 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    //The message is shown by the messenger of the app, so that it is still
+    //visible after the login page has been replaced by the home page.
+    showAppMessage(message);
   }
 
   Future<void> _showResetDeviceDialog(BuildContext context) async {
@@ -254,7 +261,11 @@ class _LoginPageState extends State<LoginPage> {
                 ),
                 GestureDetector(
                   onTap: () {
-                    Navigator.pushReplacementNamed(context, '/signup_page');
+                    if (widget.onSignUp != null) {
+                      widget.onSignUp!();
+                    } else {
+                      Navigator.pushReplacementNamed(context, '/signup_page');
+                    }
                   },
                   child: Text(
                     'Are you a new user? Sign up here',
@@ -272,15 +283,25 @@ class _LoginPageState extends State<LoginPage> {
       _isSubmitting = true;
     });
     try {
+      //The device authentication comes first: the app only lets a person in
+      //who can prove it on the device. The session is restored by the auth
+      //gate as soon as Firebase reports the user, so nothing has to be
+      //navigated here.
+      await _auth.authenticateWithBiometrics();
       await _auth.loginUserWithEmailAndPassword(
         _email.text.trim(),
         _password.text,
       );
-      await _auth.authenticateWithBiometrics();
+      _showMessage('Signed in successfully.');
       if (!mounted) {
         return;
       }
-      Navigator.pushReplacementNamed(context, '/home_page');
+      if (widget.onSignUp == null) {
+        //The page was opened as a route instead of by the auth gate, so the
+        //gate underneath has to show the home page again.
+        Navigator.of(context)
+            .popUntil((Route<dynamic> route) => route.isFirst);
+      }
     } on AuthFailure catch (failure) {
       if (!mounted) {
         return;
