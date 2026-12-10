@@ -1,11 +1,30 @@
-import 'package:exif_toolkit/services/exif_data_management.dart';
-import 'package:exif_toolkit/services/exif_fields.dart';
-import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 
+import 'package:exif_toolkit/services/exif_data_management.dart';
+import 'package:exif_toolkit/services/exif_fields.dart';
+import 'package:exif_toolkit/services/storage_permission_service.dart';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:permission_handler/permission_handler.dart';
+
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  const HomePage({
+    super.key,
+    this.exifManagement,
+    this.storagePermission,
+    this.pickImage,
+  });
+
+  /// The service that reads and writes the EXIF data. Only overridden in
+  /// tests.
+  final ExifDataManagement? exifManagement;
+
+  /// The service that asks for the access to the storage. Only overridden in
+  /// tests.
+  final StoragePermissionService? storagePermission;
+
+  /// Picks the image the user wants to edit. Only overridden in tests.
+  final Future<File?> Function(ImageSource source)? pickImage;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -15,7 +34,11 @@ class _HomePageState extends State<HomePage> {
   File? galleryFile;
   final picker = ImagePicker();
   Map<String, dynamic>? exifData;
-  final ExifDataManagement exifManagement = ExifDataManagement();
+
+  late final ExifDataManagement _exifManagement =
+      widget.exifManagement ?? ExifDataManagement();
+  late final StoragePermissionService _storagePermission =
+      widget.storagePermission ?? const StoragePermissionService();
 
   //One controller per field so that the values survive a rebuild.
   final Map<String, TextEditingController> _controllers =
@@ -40,6 +63,24 @@ class _HomePageState extends State<HomePage> {
   void _showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
+    );
+  }
+
+  void _showStorageAccessMessage(StorageAccess access) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          access == StorageAccess.permanentlyDenied
+              ? 'The app needs access to all files to write the modified image. '
+                  'Allow "All files access" for EXIF Toolkit in the system '
+                  'settings.'
+              : 'The app needs access to all files to write the modified image.',
+        ),
+        action: const SnackBarAction(
+          label: 'Settings',
+          onPressed: openAppSettings,
+        ),
+      ),
     );
   }
 
@@ -189,8 +230,10 @@ class _HomePageState extends State<HomePage> {
         });
   }
 
-  Future _getImage(ImageSource img) async {
-    final pickedFile = await picker.pickImage(source: img);
+  Future<void> _getImage(ImageSource img) async {
+    final File? pickedFile = widget.pickImage == null
+        ? await _pickWithPlugin(img)
+        : await widget.pickImage!(img);
     if (pickedFile == null) {
       if (!mounted) {
         return;
@@ -199,11 +242,11 @@ class _HomePageState extends State<HomePage> {
       return;
     }
 
-    final File file = File(pickedFile.path);
+    final File file = pickedFile;
     try {
       // Call getExifData to fetch EXIF data
       final Map<String, dynamic> data =
-          await exifManagement.getExifData(file);
+          await _exifManagement.getExifData(file);
       if (!mounted) {
         return;
       }
@@ -221,33 +264,62 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<File?> _pickWithPlugin(ImageSource source) async {
+    final XFile? picked = await picker.pickImage(source: source);
+    return picked == null ? null : File(picked.path);
+  }
+
   Future<void> _saveExif() async {
     setState(() {
       _isSaving = true;
     });
-    final ExifSaveResult result =
-        await exifManagement.saveModifiedExif(galleryFile, exifData);
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _isSaving = false;
-    });
+    try {
+      ExifSaveResult result = await _saveExifData();
 
-    if (!result.ok) {
-      final String details = result.validationErrors.isEmpty
-          ? ''
-          : '\n${result.validationErrors.join('\n')}';
-      _showMessage((result.error ?? 'The EXIF data could not be saved.') +
-          details);
-      return;
-    }
+      if (!result.ok && result.cause is FileSystemException) {
+        // The usual reason for a failed write is that the app may not write
+        // to the output directory yet. The permission is only asked for here,
+        // when it is really needed.
+        final StorageAccess access = await _storagePermission.ensureAccess();
+        if (!mounted) {
+          return;
+        }
+        if (access == StorageAccess.granted) {
+          result = await _saveExifData();
+        } else {
+          _showStorageAccessMessage(access);
+          return;
+        }
+      }
 
-    String message = 'EXIF data saved to ${result.outputPath ?? ''}';
-    if (result.unverified.isNotEmpty) {
-      message += '\nThese fields could not be verified: '
-          '${result.unverified.join(', ')}';
+      if (!mounted) {
+        return;
+      }
+      if (!result.ok) {
+        final String details = result.validationErrors.isEmpty
+            ? ''
+            : '\n${result.validationErrors.join('\n')}';
+        _showMessage(
+            (result.error ?? 'The EXIF data could not be saved.') + details);
+        return;
+      }
+
+      String message = 'EXIF data saved to ${result.outputPath ?? ''}';
+      if (result.unverified.isNotEmpty) {
+        message += '\nThese fields could not be verified: '
+            '${result.unverified.join(', ')}';
+      }
+      _showMessage(message);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+        });
+      }
     }
-    _showMessage(message);
+  }
+
+  Future<ExifSaveResult> _saveExifData() {
+    return _exifManagement.saveModifiedExif(galleryFile, exifData);
   }
 }

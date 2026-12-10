@@ -5,16 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final bool firebaseReady = await _initializeFirebase();
-
-  if (firebaseReady) {
-    await Permission.manageExternalStorage.request();
-  }
 
   runApp(EXIFDataManipulatorApp(firebaseReady: firebaseReady));
 }

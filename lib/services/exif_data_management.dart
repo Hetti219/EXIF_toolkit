@@ -24,11 +24,13 @@ class ExifSaveResult {
     this.outputPath, {
     this.unverified = const <String>[],
   })  : error = null,
+        cause = null,
         validationErrors = const <String>[];
 
   const ExifSaveResult.failure(
     this.error, {
     this.validationErrors = const <String>[],
+    this.cause,
   })  : outputPath = null,
         unverified = const <String>[];
 
@@ -43,6 +45,12 @@ class ExifSaveResult {
 
   /// Labels of the tags that could not be read back after writing.
   final List<String> unverified;
+
+  /// The exception that caused the failure, when there was one.
+  ///
+  /// A [FileSystemException] means the app is not allowed to write to the
+  /// output directory yet.
+  final Object? cause;
 
   bool get ok => error == null;
 }
@@ -210,7 +218,10 @@ class ExifDataManagement {
     try {
       output = await _copyToOutputDirectory(sourceFile);
     } catch (error) {
-      return ExifSaveResult.failure('Could not create the output file: $error');
+      return ExifSaveResult.failure(
+        'Could not create the output file: $error',
+        cause: error,
+      );
     }
 
     try {
@@ -223,7 +234,10 @@ class ExifDataManagement {
         await exif.close();
       }
     } catch (error) {
-      return ExifSaveResult.failure('Failed to save EXIF data: $error');
+      return ExifSaveResult.failure(
+        'Failed to save EXIF data: $error',
+        cause: error,
+      );
     }
 
     final List<String> unverified = await _verify(output, plan.values);
