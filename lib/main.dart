@@ -1,17 +1,18 @@
-import 'package:exif_toolkit/app_messenger.dart';
-import 'package:exif_toolkit/auth_gate.dart';
-import 'package:exif_toolkit/pages/home_page.dart';
-import 'package:exif_toolkit/pages/login_page.dart';
-import 'package:exif_toolkit/pages/signup_page.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'core/services/injection_container.dart' as di;
+import 'features/authentication/presentation/pages/login_page.dart';
+import 'features/authentication/presentation/pages/signup_page.dart';
+import 'features/exif_management/presentation/pages/home_page.dart';
 import 'firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  final bool firebaseReady = await _initializeFirebase();
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  await di.init();
+  await Permission.manageExternalStorage.request();
 
   runApp(EXIFDataManipulatorApp(firebaseReady: firebaseReady));
 }
