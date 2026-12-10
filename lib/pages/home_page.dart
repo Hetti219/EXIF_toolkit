@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:exif_toolkit/app_messenger.dart';
+import 'package:exif_toolkit/authentication/auth_service.dart';
 import 'package:exif_toolkit/services/exif_data_management.dart';
 import 'package:exif_toolkit/services/exif_fields.dart';
 import 'package:exif_toolkit/services/storage_permission_service.dart';
@@ -10,10 +12,14 @@ import 'package:permission_handler/permission_handler.dart';
 class HomePage extends StatefulWidget {
   const HomePage({
     super.key,
+    this.authService,
     this.exifManagement,
     this.storagePermission,
     this.pickImage,
   });
+
+  /// The service used to sign out. Only overridden in tests.
+  final AuthService? authService;
 
   /// The service that reads and writes the EXIF data. Only overridden in
   /// tests.
@@ -35,6 +41,7 @@ class _HomePageState extends State<HomePage> {
   final picker = ImagePicker();
   Map<String, dynamic>? exifData;
 
+  late final AuthService _auth = widget.authService ?? AuthService();
   late final ExifDataManagement _exifManagement =
       widget.exifManagement ?? ExifDataManagement();
   late final StoragePermissionService _storagePermission =
@@ -60,26 +67,22 @@ class _HomePageState extends State<HomePage> {
     _controllers.clear();
   }
 
+  //The messages are shown by the messenger of the app, so that they are still
+  //visible after the page has been replaced by the login page.
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    showAppMessage(message);
   }
 
   void _showStorageAccessMessage(StorageAccess access) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          access == StorageAccess.permanentlyDenied
-              ? 'The app needs access to all files to write the modified image. '
-                  'Allow "All files access" for EXIF Toolkit in the system '
-                  'settings.'
-              : 'The app needs access to all files to write the modified image.',
-        ),
-        action: const SnackBarAction(
-          label: 'Settings',
-          onPressed: openAppSettings,
-        ),
+    showAppMessage(
+      access == StorageAccess.permanentlyDenied
+          ? 'The app needs access to all files to write the modified image. '
+              'Allow "All files access" for EXIF Toolkit in the system '
+              'settings.'
+          : 'The app needs access to all files to write the modified image.',
+      action: const SnackBarAction(
+        label: 'Settings',
+        onPressed: openAppSettings,
       ),
     );
   }
@@ -95,6 +98,13 @@ class _HomePageState extends State<HomePage> {
           style: theme.textTheme.headlineMedium,
         ),
         centerTitle: true,
+        actions: <Widget>[
+          IconButton(
+            icon: const Icon(Icons.logout),
+            tooltip: 'Sign out',
+            onPressed: _signOut,
+          ),
+        ],
       ),
       body: Builder(
         builder: (BuildContext context) {
@@ -267,6 +277,17 @@ class _HomePageState extends State<HomePage> {
   Future<File?> _pickWithPlugin(ImageSource source) async {
     final XFile? picked = await picker.pickImage(source: source);
     return picked == null ? null : File(picked.path);
+  }
+
+  Future<void> _signOut() async {
+    try {
+      await _auth.signOut();
+    } on AuthFailure catch (failure) {
+      if (!mounted) {
+        return;
+      }
+      _showMessage(failure.message);
+    }
   }
 
   Future<void> _saveExif() async {

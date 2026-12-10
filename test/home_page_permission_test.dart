@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:exif_toolkit/app_messenger.dart';
 import 'package:exif_toolkit/pages/home_page.dart';
 import 'package:exif_toolkit/services/exif_data_management.dart';
 import 'package:exif_toolkit/services/storage_permission_service.dart';
@@ -89,6 +90,7 @@ void main() {
   }) async {
     await tester.pumpWidget(
       MaterialApp(
+        scaffoldMessengerKey: appMessengerKey,
         home: HomePage(
           exifManagement: exifManagement,
           storagePermission: storagePermission,

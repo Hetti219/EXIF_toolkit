@@ -1,3 +1,5 @@
+import 'package:exif_toolkit/app_messenger.dart';
+import 'package:exif_toolkit/auth_gate.dart';
 import 'package:exif_toolkit/pages/home_page.dart';
 import 'package:exif_toolkit/pages/login_page.dart';
 import 'package:exif_toolkit/pages/signup_page.dart';
@@ -116,7 +118,7 @@ class EXIFDataManipulatorApp extends StatelessWidget {
             color: Colors.white, // Switch text color to white
           ),
           labelLarge: TextStyle(
-            color: Colors.black, // Switch text color to white
+            color: Colors.black,
           ),
         ),
       ),
@@ -151,17 +153,18 @@ class EXIFDataManipulatorApp extends StatelessWidget {
     );
 
     return MaterialApp(
+      scaffoldMessengerKey: appMessengerKey,
       supportedLocales: const [Locale('en')],
       title: 'EXIF Toolkit',
       theme: lightTheme,
       darkTheme: darkTheme,
       home: firebaseReady
-          ? const LoginPage()
+          ? const AuthGate()
           : const FirebaseSetupRequiredPage(),
       routes: {
         '/signup_page': (context) => const SignupPage(),
         '/login_page': (context) => const LoginPage(),
-        '/home_page': (context) => const HomePage()
+        '/home_page': (context) => const HomePage(),
       },
       debugShowCheckedModeBanner: false,
     );
