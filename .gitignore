@@ -30,9 +30,6 @@ migrate_working_dir/
 # Symbolication related
 app.*.symbols
 
-# Obfuscation related
-app.*.map.json
-
 # Android Studio will place build artifacts here
 /android/app/debug
 /android/app/profile
@@ -46,5 +43,35 @@ app.*.map.json
 # Firebase
 # The Firebase client configuration is generated per machine. The values can
 # also be injected at build time with --dart-define, see README.md.
-/android/app/google-services.json
+**/google-services.json
 /ios/Runner/GoogleService-Info.plist
+/lib/firebase_options.dart
+**/firebase.json
+**/firebase-app-id.json
+**/serviceAccountKey.json
+
+# Environment variables or secrets
+.env.*
+*.key.json
+*.pem
+
+# Coverage and test outputs
+coverage/
+
+# Crashlytics (Firebase)
+crashlytics-build.properties
+fabric.properties
+
+# Obfuscation, profiling, etc.
+*.map.json
+
+# Packages
+pubspec.lock
+
+# User-specific and OS generated files
+Thumbs.db
+ehthumbs.db
+Icon?
+
+# Firebase emulator data
+.firebase/
