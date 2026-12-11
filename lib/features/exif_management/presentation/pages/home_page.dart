@@ -107,17 +107,18 @@ class _HomeViewState extends State<HomeView> {
                     ),
                   const SizedBox(height: 20),
                   ElevatedButton(
-                    onPressed: (state is ExifLoaded || state is ExifUpdated) && galleryFile != null
+                    onPressed: (state is ExifLoaded || state is ExifUpdated) &&
+                            galleryFile != null
                         ? () {
-                            final exifData = state is ExifLoaded 
-                                ? state.exifData 
+                            final exifData = state is ExifLoaded
+                                ? state.exifData
                                 : (state as ExifUpdated).exifData;
                             context.read<ExifBloc>().add(
-                              SaveExifDataEvent(
-                                imageFile: galleryFile!,
-                                exifData: exifData,
-                              ),
-                            );
+                                  SaveExifDataEvent(
+                                    imageFile: galleryFile!,
+                                    exifData: exifData,
+                                  ),
+                                );
                           }
                         : null,
                     child: Text(
@@ -134,13 +135,13 @@ class _HomeViewState extends State<HomeView> {
     );
   }
 
-  Widget _buildExifFields(BuildContext context, ExifState state, ThemeData theme) {
-    final exifData = state is ExifLoaded 
-        ? state.exifData 
-        : (state as ExifUpdated).exifData;
-    
+  Widget _buildExifFields(
+      BuildContext context, ExifState state, ThemeData theme) {
+    final exifData =
+        state is ExifLoaded ? state.exifData : (state as ExifUpdated).exifData;
+
     final exifMap = exifData.toMap();
-    
+
     return Column(
       children: exifMap.entries.map((entry) {
         return ListTile(
@@ -150,11 +151,11 @@ class _HomeViewState extends State<HomeView> {
             ),
             onChanged: (value) {
               context.read<ExifBloc>().add(
-                UpdateExifField(
-                  fieldName: entry.key,
-                  value: value,
-                ),
-              );
+                    UpdateExifField(
+                      fieldName: entry.key,
+                      value: value,
+                    ),
+                  );
             },
             decoration: InputDecoration(
               focusedBorder: OutlineInputBorder(
@@ -211,21 +212,30 @@ class _HomeViewState extends State<HomeView> {
   }
 
   Future _getImage(ImageSource img) async {
+    // The bloc, the messenger and the theme are taken before the image is
+    // picked, so the context is not used across the gap.
+    final ExifBloc bloc = context.read<ExifBloc>();
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final ThemeData theme = Theme.of(context);
+
     final pickedFile = await picker.pickImage(source: img);
+    if (!mounted) {
+      return;
+    }
     if (pickedFile != null) {
       setState(() {
         galleryFile = File(pickedFile.path);
       });
 
       // Clear previous EXIF data and load new one
-      context.read<ExifBloc>().add(const ClearExifData());
-      context.read<ExifBloc>().add(LoadExifData(galleryFile!));
+      bloc.add(const ClearExifData());
+      bloc.add(LoadExifData(galleryFile!));
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         SnackBar(
           content: Text(
             'No image selected',
-            style: Theme.of(context).textTheme.bodyMedium,
+            style: theme.textTheme.bodyMedium,
           ),
         ),
       );
