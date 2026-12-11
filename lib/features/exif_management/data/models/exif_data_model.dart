@@ -36,37 +36,56 @@ class ExifDataModel extends ExifData {
 
   factory ExifDataModel.fromMap(Map<String, dynamic> map) {
     return ExifDataModel(
-      dateTimeOriginal: map['Date Time Original'] as String?,
-      make: map['Make'] as String?,
-      model: map['Model'] as String?,
-      software: map['Software'] as String?,
-      orientation: map['Orientation'] as String?,
-      exposureTime: map['Exposure Time'] as String?,
-      fNumber: map['F Number'] as String?,
-      isoSpeedRatings: map['ISO Speed Ratings'] as String?,
-      focalLength: map['Focal Length'] as String?,
-      apertureValue: map['Aperture Value'] as String?,
-      shutterSpeedValue: map['Shutter Speed Value'] as String?,
-      meteringMode: map['Metering Mode'] as String?,
-      flash: map['Flash'] as String?,
-      whiteBalance: map['White Balance'] as String?,
-      exposureBiasValue: map['Exposure Bias Value'] as String?,
-      lensModel: map['Lens Model'] as String?,
-      lensSerialNumber: map['Lens Serial Number'] as int?,
-      focalLengthIn35mmFilm: map['Focal Length in 35mm Film'] as String?,
-      pixelXDimension: map['Pixel X Dimension'] as String?,
-      pixelYDimension: map['Pixel Y Dimension'] as String?,
-      latitude: map['Latitude'] as double?,
-      longitude: map['Longitude'] as double?,
-      altitude: map['Altitude'] as double?,
-      gpsProcessingMethod: map['GPS Processing Method'] as String?,
-      gpsDatestamp: map['GPS Datestamp'] as String?,
-      gpsMapDatum: map['GPS Map Datum'] as String?,
-      colorSpace: map['Color Space'] as String?,
-      userComment: map['User Comment'] as String?,
-      copyright: map['Copyright'] as String?,
-      artist: map['Artist'] as String?,
+      dateTimeOriginal: _text(map['Date Time Original']),
+      make: _text(map['Make']),
+      model: _text(map['Model']),
+      software: _text(map['Software']),
+      orientation: _text(map['Orientation']),
+      exposureTime: _text(map['Exposure Time']),
+      fNumber: _text(map['F Number']),
+      isoSpeedRatings: _text(map['ISO Speed Ratings']),
+      focalLength: _text(map['Focal Length']),
+      apertureValue: _text(map['Aperture Value']),
+      shutterSpeedValue: _text(map['Shutter Speed Value']),
+      meteringMode: _text(map['Metering Mode']),
+      flash: _text(map['Flash']),
+      whiteBalance: _text(map['White Balance']),
+      exposureBiasValue: _text(map['Exposure Bias Value']),
+      lensModel: _text(map['Lens Model']),
+      lensSerialNumber: _number(map['Lens Serial Number']),
+      focalLengthIn35mmFilm: _text(map['Focal Length in 35mm Film']),
+      pixelXDimension: _text(map['Pixel X Dimension']),
+      pixelYDimension: _text(map['Pixel Y Dimension']),
+      latitude: _decimal(map['Latitude']),
+      longitude: _decimal(map['Longitude']),
+      altitude: _decimal(map['Altitude']),
+      gpsProcessingMethod: _text(map['GPS Processing Method']),
+      gpsDatestamp: _text(map['GPS Datestamp']),
+      gpsMapDatum: _text(map['GPS Map Datum']),
+      colorSpace: _text(map['Color Space']),
+      userComment: _text(map['User Comment']),
+      copyright: _text(map['Copyright']),
+      artist: _text(map['Artist']),
     );
+  }
+
+  /// The value of a field as text.
+  static String? _text(Object? value) => value?.toString();
+
+  /// The value of a field as a whole number.
+  static int? _number(Object? value) {
+    if (value is int) {
+      return value;
+    }
+    return int.tryParse('$value');
+  }
+
+  /// The value of a field as a decimal number.
+  static double? _decimal(Object? value) {
+    if (value is num) {
+      return value.toDouble();
+    }
+    return double.tryParse('$value');
   }
 
   factory ExifDataModel.fromEntity(ExifData exifData) {
