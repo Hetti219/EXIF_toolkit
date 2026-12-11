@@ -64,8 +64,8 @@ void main() {
     });
 
     test('keeps a negative signed rational', () {
-      final ExifValueEncoding encoding = ExifValueCodec.encode(
-          ExifFields.shutterSpeedValue, '-1/125');
+      final ExifValueEncoding encoding =
+          ExifValueCodec.encode(ExifFields.shutterSpeedValue, '-1/125');
       expect(encoding.value, '-1/125');
     });
 
@@ -129,8 +129,7 @@ void main() {
   group('ExifValueCodec.matches', () {
     test('compares rationals by their value', () {
       expect(
-        ExifValueCodec.matches(
-            ExifFields.exposureTime, '14/5', '28/10'),
+        ExifValueCodec.matches(ExifFields.exposureTime, '14/5', '28/10'),
         isTrue,
       );
     });
