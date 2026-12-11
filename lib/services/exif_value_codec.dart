@@ -2,9 +2,13 @@ import 'exif_fields.dart';
 
 /// The result of encoding a user supplied value for a single EXIF field.
 class ExifValueEncoding {
-  const ExifValueEncoding.valid(this.value) : error = null, skipped = false;
+  const ExifValueEncoding.valid(this.value)
+      : error = null,
+        skipped = false;
 
-  const ExifValueEncoding.invalid(this.error) : value = null, skipped = false;
+  const ExifValueEncoding.invalid(this.error)
+      : value = null,
+        skipped = false;
 
   /// The field was left empty, so it is not written at all.
   ///
@@ -86,7 +90,8 @@ class ExifValueCodec {
       case ExifFieldType.integer:
         final writtenValue = int.tryParse(written);
         final readValue = int.tryParse(readBack.toString().trim());
-        return writtenValue != null && readValue != null &&
+        return writtenValue != null &&
+            readValue != null &&
             writtenValue == readValue;
       case ExifFieldType.rational:
       case ExifFieldType.signedRational:
