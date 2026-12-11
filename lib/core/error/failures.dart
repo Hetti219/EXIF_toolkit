@@ -1,11 +1,7 @@
 abstract class Failure {
   const Failure([this.message]);
-  
-  final String? message;
-}
 
-class AuthFailure extends Failure {
-  const AuthFailure([super.message]);
+  final String? message;
 }
 
 class ExifFailure extends Failure {
