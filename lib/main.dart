@@ -1,54 +1,19 @@
+import 'package:exif_toolkit/app_messenger.dart';
+import 'package:exif_toolkit/pages/home_page.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'core/services/injection_container.dart' as di;
-import 'features/authentication/presentation/pages/login_page.dart';
-import 'features/authentication/presentation/pages/signup_page.dart';
-import 'features/exif_management/presentation/pages/home_page.dart';
-import 'firebase_options.dart';
-import 'app_messenger.dart';
-import 'auth_gate.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final bool firebaseReady = await _initializeFirebase();
+
   await di.init();
-  await Permission.manageExternalStorage.request();
 
-  runApp(EXIFDataManipulatorApp(firebaseReady: firebaseReady));
-}
-
-/// Initializes Firebase and reports whether it is ready to be used.
-///
-/// The app is initialized with the values injected at build time when they are
-/// available and with the native configuration otherwise. A failure is not
-/// fatal: the app starts and explains what is missing instead of showing an
-/// empty screen.
-Future<bool> _initializeFirebase() async {
-  try {
-    if (DefaultFirebaseOptions.isConfigured) {
-      await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
-      );
-    } else {
-      await Firebase.initializeApp();
-    }
-    return true;
-  } catch (error, stackTrace) {
-    debugPrint('Firebase could not be initialized: $error');
-    FlutterError.reportError(
-      FlutterErrorDetails(exception: error, stack: stackTrace),
-    );
-    return false;
-  }
+  runApp(const EXIFDataManipulatorApp());
 }
 
 class EXIFDataManipulatorApp extends StatelessWidget {
-  const EXIFDataManipulatorApp({super.key, this.firebaseReady = true});
-
-  /// Whether Firebase could be initialized.
-  final bool firebaseReady;
+  const EXIFDataManipulatorApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -161,60 +126,10 @@ class EXIFDataManipulatorApp extends StatelessWidget {
       title: 'EXIF Toolkit',
       theme: lightTheme,
       darkTheme: darkTheme,
-      home: firebaseReady
-          ? const AuthGate()
-          : const FirebaseSetupRequiredPage(),
-      routes: {
-        '/signup_page': (context) => const SignupPage(),
-        '/login_page': (context) => const LoginPage(),
-        '/home_page': (context) => const HomePage(),
-      },
+      // The app edits the photos of the device, it has no account and needs
+      // no sign in, so it opens the editor right away.
+      home: const HomePage(),
       debugShowCheckedModeBanner: false,
-    );
-  }
-}
-
-/// Shown when Firebase is not configured.
-///
-/// Without a Firebase project the app cannot sign a user in, so it explains
-/// what has to be configured instead of failing with an empty screen.
-class FirebaseSetupRequiredPage extends StatelessWidget {
-  const FirebaseSetupRequiredPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('Setup required', style: theme.textTheme.headlineMedium),
-        centerTitle: true,
-      ),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              const Icon(Icons.cloud_off, size: 72),
-              const SizedBox(height: 16),
-              Text(
-                'This build is not connected to a Firebase project.',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Add google-services.json to android/app/ or build with the '
-                'FIREBASE_API_KEY, FIREBASE_APP_ID, FIREBASE_PROJECT_ID, '
-                'FIREBASE_MESSAGING_SENDER_ID, FIREBASE_AUTH_DOMAIN and '
-                'FIREBASE_STORAGE_BUCKET dart-define values.',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

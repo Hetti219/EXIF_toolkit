@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:exif_toolkit/app_messenger.dart';
-import 'package:exif_toolkit/authentication/auth_service.dart';
 import 'package:exif_toolkit/services/exif_data_management.dart';
 import 'package:exif_toolkit/services/exif_fields.dart';
 import 'package:exif_toolkit/services/storage_permission_service.dart';
@@ -12,14 +11,10 @@ import 'package:permission_handler/permission_handler.dart';
 class HomePage extends StatefulWidget {
   const HomePage({
     super.key,
-    this.authService,
     this.exifManagement,
     this.storagePermission,
     this.pickImage,
   });
-
-  /// The service used to sign out. Only overridden in tests.
-  final AuthService? authService;
 
   /// The service that reads and writes the EXIF data. Only overridden in
   /// tests.
@@ -41,7 +36,6 @@ class _HomePageState extends State<HomePage> {
   final picker = ImagePicker();
   Map<String, dynamic>? exifData;
 
-  late final AuthService _auth = widget.authService ?? AuthService();
   late final ExifDataManagement _exifManagement =
       widget.exifManagement ?? ExifDataManagement();
   late final StoragePermissionService _storagePermission =
@@ -98,13 +92,6 @@ class _HomePageState extends State<HomePage> {
           style: theme.textTheme.headlineMedium,
         ),
         centerTitle: true,
-        actions: <Widget>[
-          IconButton(
-            icon: const Icon(Icons.logout),
-            tooltip: 'Sign out',
-            onPressed: _signOut,
-          ),
-        ],
       ),
       body: Builder(
         builder: (BuildContext context) {
@@ -255,8 +242,7 @@ class _HomePageState extends State<HomePage> {
     final File file = pickedFile;
     try {
       // Call getExifData to fetch EXIF data
-      final Map<String, dynamic> data =
-          await _exifManagement.getExifData(file);
+      final Map<String, dynamic> data = await _exifManagement.getExifData(file);
       if (!mounted) {
         return;
       }
@@ -277,17 +263,6 @@ class _HomePageState extends State<HomePage> {
   Future<File?> _pickWithPlugin(ImageSource source) async {
     final XFile? picked = await picker.pickImage(source: source);
     return picked == null ? null : File(picked.path);
-  }
-
-  Future<void> _signOut() async {
-    try {
-      await _auth.signOut();
-    } on AuthFailure catch (failure) {
-      if (!mounted) {
-        return;
-      }
-      _showMessage(failure.message);
-    }
   }
 
   Future<void> _saveExif() async {
