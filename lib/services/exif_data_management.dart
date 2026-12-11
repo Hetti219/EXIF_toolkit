@@ -261,8 +261,8 @@ class ExifDataManagement {
         if (field == null) {
           continue;
         }
-        final Object? readBack = attributes[field.tag] ??
-            await exif.getAttribute(field.tag);
+        final Object? readBack =
+            attributes[field.tag] ?? await exif.getAttribute(field.tag);
         if (!ExifValueCodec.matches(field, entry.value, readBack)) {
           unverified.add(field.label);
         }
@@ -298,7 +298,8 @@ class ExifDataManagement {
   }
 
   /// Finds a free file name so that an earlier export is never overwritten.
-  static Future<File> _uniqueTarget(Directory directory, String fileName) async {
+  static Future<File> _uniqueTarget(
+      Directory directory, String fileName) async {
     final int dot = fileName.lastIndexOf('.');
     final String base = dot > 0 ? fileName.substring(0, dot) : fileName;
     final String extension = dot > 0 ? fileName.substring(dot) : '';

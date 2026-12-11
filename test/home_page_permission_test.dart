@@ -168,7 +168,8 @@ void main() {
     //The image was not written a second time without the access.
     expect(exif.saveAttempts, 1);
     expect(
-      find.text('The app needs access to all files to write the modified image.'),
+      find.text(
+          'The app needs access to all files to write the modified image.'),
       findsOneWidget,
     );
     expect(find.text('Settings'), findsOneWidget);

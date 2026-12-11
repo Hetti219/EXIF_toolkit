@@ -3,12 +3,6 @@ plugins {
     id "kotlin-android"
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id "dev.flutter.flutter-gradle-plugin"
-    // The Google Services plugin is only applied when the configuration file is
-    // present. A checkout without it still builds, the Firebase values are
-    // then injected with --dart-define instead. See README.md.
-    if (file("google-services.json").exists()) {
-        id "com.google.gms.google-services"
-    }
 }
 
 def localProperties = new Properties()
