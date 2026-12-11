@@ -33,7 +33,8 @@ class ExifBloc extends Bloc<ExifEvent, ExifState> {
     final result = await _getExifData(event.imageFile);
 
     result.fold(
-      (failure) => emit(ExifError(failure.message ?? 'Failed to load EXIF data')),
+      (failure) =>
+          emit(ExifError(failure.message ?? 'Failed to load EXIF data')),
       (exifData) => emit(ExifLoaded(exifData)),
     );
   }
@@ -74,7 +75,8 @@ class ExifBloc extends Bloc<ExifEvent, ExifState> {
     );
 
     result.fold(
-      (failure) => emit(ExifError(failure.message ?? 'Failed to save EXIF data')),
+      (failure) =>
+          emit(ExifError(failure.message ?? 'Failed to save EXIF data')),
       (_) => emit(const ExifSaved()),
     );
   }
@@ -86,7 +88,8 @@ class ExifBloc extends Bloc<ExifEvent, ExifState> {
     emit(const ExifInitial());
   }
 
-  ExifData _updateExifDataField(ExifData exifData, String fieldName, String value) {
+  ExifData _updateExifDataField(
+      ExifData exifData, String fieldName, String value) {
     switch (fieldName) {
       case 'Date Time Original':
         return exifData.copyWith(dateTimeOriginal: value);
