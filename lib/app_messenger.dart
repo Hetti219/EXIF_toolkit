@@ -2,10 +2,8 @@ import 'package:flutter/material.dart';
 
 /// The messenger of the whole app.
 ///
-/// A message that is shown after a sign in has to survive the page the user
-/// was on: the session is restored as soon as Firebase reports the user, so
-/// the login page is gone by the time the reason for a failed sign in is
-/// known.
+/// The messenger belongs to the app and not to a single page, so a message
+/// is still visible after the page that caused it has been replaced.
 final GlobalKey<ScaffoldMessengerState> appMessengerKey =
     GlobalKey<ScaffoldMessengerState>();
 

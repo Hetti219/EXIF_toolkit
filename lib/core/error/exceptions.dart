@@ -1,8 +1,3 @@
-class AuthException implements Exception {
-  final String message;
-  const AuthException(this.message);
-}
-
 class ExifException implements Exception {
   final String message;
   const ExifException(this.message);

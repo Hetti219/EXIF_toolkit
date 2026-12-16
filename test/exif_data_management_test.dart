@@ -20,9 +20,10 @@ void main() {
         .setMockMethodCallHandler(channel, (MethodCall call) async {
       calls.add(call);
       // The argument of initPath is the path of the file, not a map.
-      final Map<Object?, Object?> arguments = call.arguments is Map<Object?, Object?>
-          ? call.arguments as Map<Object?, Object?>
-          : <Object?, Object?>{};
+      final Map<Object?, Object?> arguments =
+          call.arguments is Map<Object?, Object?>
+              ? call.arguments as Map<Object?, Object?>
+              : <Object?, Object?>{};
       switch (call.method) {
         case 'initPath':
           return 1;
@@ -215,8 +216,8 @@ void main() {
           ExifDataManagement(outputDirectory: '${temporaryDirectory.path}/out');
 
       await exif.saveModifiedExif(source, <String, dynamic>{'Make': 'Canon'});
-      final ExifSaveResult second = await exif.saveModifiedExif(
-          source, <String, dynamic>{'Make': 'Canon'});
+      final ExifSaveResult second = await exif
+          .saveModifiedExif(source, <String, dynamic>{'Make': 'Canon'});
 
       expect(second.outputPath, endsWith('photo_modified_1.jpg'));
     });

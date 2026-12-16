@@ -34,7 +34,8 @@ void main() {
       calls.add(call);
       switch (call.method) {
         case 'checkPermissionStatus':
-          final int index = check < statusSequence.length ? check : statusSequence.length - 1;
+          final int index =
+              check < statusSequence.length ? check : statusSequence.length - 1;
           check++;
           return statusSequence[index];
         case 'requestPermissions':
@@ -139,7 +140,8 @@ void main() {
 
     expect(access, StorageAccess.granted);
     expect(
-      calls.where((MethodCall call) => call.method == 'checkPermissionStatus')
+      calls
+          .where((MethodCall call) => call.method == 'checkPermissionStatus')
           .length,
       2,
     );
